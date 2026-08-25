@@ -64,6 +64,13 @@ logistic_interactive.py` on Windows, `.venv/bin/python logistic_interactive.py`
 elsewhere.
 
 #### If you run into problems
+
+`ModuleNotFoundError: No module named '<something>'` from deep inside numba,
+naming a module that has nothing to do with anything: numba's `cache=True`
+pickles the defining module's name into `__pycache__` and re-imports it on the
+next run, so a cache written while the script was imported under another name
+poisons later runs. Delete `__pycache__` and it goes away.
+
 0. Google the problem you're running into
 1. If it seems to be a problem with **this** code, check if others are having the
    same problem in the "Issues" of the upstream repository:
@@ -81,6 +88,26 @@ This visualization creates a cobweb plot, time series graph, and bifurcation plo
 #### Shortcuts:
 - Spacebar: play/pause
 - Backspace: reset view & animation
+
+Two upstream bugs are fixed here.
+
+**Issue #23** -- a plot that will not come back. Toggling checkboxes normally is
+fine; the bug needs all three off at some point. Hiding the last one collapses
+the `GraphicsLayoutWidget` grid to the bare row height, and showing a plot again
+does not restore the size hints, so it returns at roughly 151x96 px in an 800 px
+window and looks like it never appeared. Re-applying the geometry at the end of
+`redraw_plots()` and `animate_plot()` rebuilds them (`layout.invalidate()` and
+re-adding the items both do nothing). Measured before: `151x96`. After:
+`1234x760`. Without the fix, resizing the window by a pixel also works.
+
+**Issue #40** -- the animation stopping at 100. `self.fmax = 100` is not an
+arbitrary cap, it is exactly where the data runs out: `cobweb_plot` was called
+without `cobweb_n`, whose default 100 yields `1 + 3*100` points, and the
+animation strides three at a time. Raising `fmax` alone therefore keeps the
+counter going while the picture stands still -- the "it doesn't add up" in the
+issue. `cobweb_n=self.fmax` is now passed at both call sites, and `fmax` lives
+in one place (`__init__`) so it can be changed there. Measured at `fmax = 300`:
+300 points with the fix, 101 without.
 
 ----
 

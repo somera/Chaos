@@ -597,6 +597,13 @@ class Widget(QWidget):
         self.animate = False
         self.f = 0
 
+        # How many frames the animation runs. It also has to be passed to
+        # cobweb_plot as cobweb_n: get_cobweb_points returns 1 + 3*n points and
+        # the animation strides through them 3 at a time, so a larger fmax
+        # without a larger cobweb_n just walks off the end of the data and the
+        # picture stops changing (upstream issue #40).
+        self.fmax = 100
+
         self.update_plot()
 
         self.controls.rate.valueChanged.connect(self.update_plot)
@@ -655,7 +662,6 @@ class Widget(QWidget):
             self.animspeed = 1000/self.animspeed # sec/frame -> frames/msec
 
             self.f = 0
-            self.fmax = 100
             self.timer.start(int(self.animspeed))
 
             self.redraw_plots()
@@ -680,7 +686,8 @@ class Widget(QWidget):
         rate = self.controls.rateval
         ipop = self.controls.ipopval
 
-        y_vals = cobweb_plot(self.plots[0], idx=0, r=rate, cobweb_x=ipop)
+        y_vals = cobweb_plot(self.plots[0], idx=0, r=rate, cobweb_x=ipop,
+                             cobweb_n=self.fmax)
 
         if self.controls.cobweb_box.isChecked():
             self.plots[0].setVisible(True)
@@ -699,12 +706,20 @@ class Widget(QWidget):
         else:
             self.plots[2].setVisible(False)
 
+        # Hiding all three plots collapses the GraphicsLayoutWidget's grid to
+        # the bare row height, and showing one again does not restore the size
+        # hints -- the plot comes back at ~96px in an 800px window and looks
+        # like it never appeared (upstream issue #23). Re-applying the geometry
+        # rebuilds them. layout.invalidate() and re-adding the items do not.
+        self.win.ci.setGeometry(self.win.sceneRect())
+
     def animate_plot(self):
 
         rate = self.controls.rateval
         ipop = self.controls.ipopval
 
-        y_vals = cobweb_plot(self.plots[0], idx=1 + self.f, r=rate, cobweb_x=ipop)
+        y_vals = cobweb_plot(self.plots[0], idx=1 + self.f, r=rate,
+                             cobweb_x=ipop, cobweb_n=self.fmax)
 
         if self.controls.cobweb_box.isChecked():
             self.plots[0].setVisible(True)
@@ -722,6 +737,13 @@ class Widget(QWidget):
             bifurc_plot(self.plots[2], y_vals, r=rate, ipop=ipop)
         else:
             self.plots[2].setVisible(False)
+
+        # Hiding all three plots collapses the GraphicsLayoutWidget's grid to
+        # the bare row height, and showing one again does not restore the size
+        # hints -- the plot comes back at ~96px in an 800px window and looks
+        # like it never appeared (upstream issue #23). Re-applying the geometry
+        # rebuilds them. layout.invalidate() and re-adding the items do not.
+        self.win.ci.setGeometry(self.win.sceneRect())
 
         self.f += 1
 
