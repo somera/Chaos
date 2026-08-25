@@ -17,8 +17,8 @@ Examples
     # a different angle, and one PNG per level as well as the sheet
     python tools/render_levels.py --elevation 0 --azimuth 90 --separate
 
-    # specific volumes, larger tiles
-    python tools/render_levels.py data/a.npz data/b.npz --size 900x760
+    # just two of them, larger tiles
+    python tools/render_levels.py 500x8 1000x16 --size 900x760
 
     # on a card with more VRAM than the 1.4 GB assumed by default
     python tools/render_levels.py --vram-limit 12
@@ -34,7 +34,8 @@ import numpy as np
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from view_volume import block_max, load_translucent_snippets, load_volume  # noqa: E402
+from view_volume import (block_max, load_translucent_snippets, load_volume,  # noqa: E402
+                         resolve)
 
 # data<D>_iter<I>_ovs<O>, the naming logistic_mandelbrot.py builds and expects
 NAME_RE = re.compile(r"data(\d+)_iter(\d+)_ovs(\d+)")
@@ -55,8 +56,9 @@ def main(argv=None):
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__.split("Examples\n--------\n")[1],
     )
-    parser.add_argument("volumes", nargs="*", type=Path,
-                        help="volume files (default: every .npz in data/)")
+    parser.add_argument("volumes", nargs="*",
+                        help="volume files, or DxO shorthands like '500x8' "
+                             "(default: every .npz in data/)")
     parser.add_argument("-o", "--out", type=Path,
                         default=REPO / "images" / "quality-levels.png",
                         help="contact sheet path (default: images/quality-levels.png)")
@@ -99,8 +101,10 @@ def main(argv=None):
     if args.cols < 1:
         parser.error("--cols must be >= 1")
 
-    paths = args.volumes or sorted((REPO / "data").glob("*.npz"))
-    paths = [p for p in paths if p.exists()]
+    if args.volumes:
+        paths = [resolve(v) for v in args.volumes]
+    else:
+        paths = [p for p in sorted((REPO / "data").glob("*.npz")) if p.exists()]
     if not paths:
         parser.error("no volumes found. Generate one with tools/generate_volume.py")
 

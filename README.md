@@ -139,12 +139,18 @@ produces.
 **`tools/view_volume.py`** -- look at a volume and actually steer it.
 
 ```bash
-python tools/view_volume.py --list       # what is in data/
+python tools/view_volume.py --list       # what is in data/, with shorthands
 python tools/view_volume.py              # the volume shipped with the repo
-python tools/view_volume.py ovs16        # any unambiguous part of a name
-python tools/view_volume.py ovs16 --downsample 2    # if it will not fit in VRAM
+python tools/view_volume.py 500x8        # D=500, 8x oversampled
+python tools/view_volume.py 1000x16 --downsample 2   # if it will not fit in VRAM
 python tools/view_volume.py --method mip
 ```
+
+Volumes are picked by a `DxO` shorthand -- `500x8`, `1000x16`; `/`, `:` and `,`
+work as separators too -- or by a full path, or by any unambiguous part of a
+file name. An ambiguous fragment lists the candidates with their shorthands
+instead of guessing. `tools/render_levels.py` takes the same shorthands, so
+`python tools/render_levels.py 100x1 1000x16` puts just those two side by side.
 
 Drag with the left button to orbit, right button or wheel to zoom, shift-drag
 to pan. `m` cycles the rendering method, `f` fits the volume to the window, `r`

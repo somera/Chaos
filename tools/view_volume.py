@@ -23,11 +23,11 @@ Examples
     # the volume that ships with the repo
     python tools/view_volume.py
 
-    # something you generated yourself
-    python tools/view_volume.py data/fractal_mandelbrot_data500_iter1500_ovs4.npz
+    # something you generated yourself -- D=500 with 8x oversampling
+    python tools/view_volume.py 500x8
 
     # a big volume on a small GPU
-    python tools/view_volume.py data/big.npz --downsample 2
+    python tools/view_volume.py 1000x16 --downsample 2
 
     # maximum-intensity projection instead of the translucent integration
     python tools/view_volume.py --method mip
@@ -36,6 +36,7 @@ Examples
 import argparse
 import ast
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -100,10 +101,20 @@ def block_max(volume, factor):
     return trimmed.reshape(x, factor, y, factor, z, factor).max(axis=(1, 3, 5))
 
 
+NAME_RE = re.compile(r"data(\d+)_iter(\d+)_ovs(\d+)")
+SPEC_RE = re.compile(r"(\d+)\s*[xX/,:]\s*(\d+)")
+
+
 def available():
     """Every volume in data/, smallest first."""
     return sorted((REPO / "data").glob("*.npz"),
                   key=lambda p: (p.stat().st_size, p.name))
+
+
+def shorthand(path):
+    """'500x8' for a file following the data<D>_iter<I>_ovs<O> convention."""
+    m = NAME_RE.search(path.stem)
+    return f"{m.group(1)}x{m.group(3)}" if m else None
 
 
 def show_list():
@@ -111,31 +122,57 @@ def show_list():
     if not volumes:
         print("No volumes in data/. Build one with tools/generate_volume.py.")
         return
-    print(f"{'file':<48} {'on disk':>10}")
+    print(f"{'DxO':>9}  {'file':<48} {'on disk':>10}")
     for path in volumes:
-        print(f"{path.name:<48} {path.stat().st_size / 1e6:>7.1f} MB")
-    print("\nPass any unambiguous part of a name, e.g.:\n"
+        print(f"{shorthand(path) or '-':>9}  {path.name:<48} "
+              f"{path.stat().st_size / 1e6:>7.1f} MB")
+    print("\nPick one by its DxO shorthand, or by any unambiguous part of the\n"
+          "file name:\n"
+          "    python tools/view_volume.py 500x8\n"
           "    python tools/view_volume.py ovs16")
 
 
 def resolve(spec):
-    """Take a path, or any unambiguous fragment of a name in data/."""
-    if spec.exists():
-        return spec
+    """Take a path, a DxO shorthand, or an unambiguous fragment of a name.
 
+    Takes str or Path. Deliberately not argparse type=Path: on Windows that
+    rewrites "1000/16" into the path "1000\16" and the slash form dies.
+    """
     text = str(spec)
+    if Path(text).exists():
+        return Path(text)
+
+    # 500x8 / 500/8 / 1000x16 -- the way anyone actually thinks about these
+    m = SPEC_RE.fullmatch(text.strip())
+    if m:
+        want = (m.group(1), m.group(2))
+        hits = [p for p in available()
+                if (lambda k: k and (k.group(1), k.group(3)) == want)(
+                    NAME_RE.search(p.stem))]
+        if len(hits) == 1:
+            return hits[0]
+        if not hits:
+            raise SystemExit(
+                f"No volume with D={want[0]} and O={want[1]} in data/.\n"
+                f"Build one:  python tools/generate_volume.py "
+                f"--dim {want[0]} --oversample {want[1]}\n"
+                f"Or see what is there:  python tools/view_volume.py --list"
+            )
+
     matches = [p for p in available() if text in p.name]
     if len(matches) == 1:
         return matches[0]
     if not matches:
         raise SystemExit(
-            f"{spec} is neither a file nor part of any name in data/.\n"
-            f"Run  python tools/view_volume.py --list  to see what is there."
+            f"{spec} is neither a file, a DxO shorthand, nor part of any name "
+            f"in data/.\nRun  python tools/view_volume.py --list  to see what "
+            f"is there."
         )
+
+    listed = "\n".join(f"  {shorthand(p) or '?':>9}  {p.name}" for p in matches)
     raise SystemExit(
-        f"'{text}' matches {len(matches)} volumes:\n  "
-        + "\n  ".join(p.name for p in matches)
-        + "\nBe more specific."
+        f"'{text}' matches {len(matches)} volumes. Pick one by its shorthand:\n"
+        f"{listed}"
     )
 
 
@@ -161,10 +198,10 @@ def main(argv=None):
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__.split("Examples\n--------\n")[1] + CONTROLS,
     )
-    parser.add_argument("volume", nargs="?", type=Path, default=DEFAULT_VOLUME,
-                        help="an .npz/.npy volume, or any unambiguous part of a "
-                             "name in data/ -- 'ovs16' is enough (default: the "
-                             "volume that ships with the repo)")
+    parser.add_argument("volume", nargs="?", default=DEFAULT_VOLUME,
+                        help="an .npz/.npy volume, a DxO shorthand like "
+                             "'500x8', or any unambiguous part of a name in "
+                             "data/ (default: the volume shipped with the repo)")
     parser.add_argument("-l", "--list", action="store_true",
                         help="list the volumes in data/ and exit")
     parser.add_argument("--method", default="translucent",
