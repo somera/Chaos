@@ -102,6 +102,97 @@ top of the script to recompute the volume from scratch and overwrite the `.npz`
 Set `rec = True` to write frames to `frames/` instead of showing a window;
 `ffmpeg` on your PATH is then needed to turn them into a movie.
 
+### tools/ -- viewing and generating volumes
+
+Two helpers added in this fork. They are not part of the upstream project and
+do not change any of its code; they reuse the original numba kernels and the
+original shader patch, so what they produce is what `logistic_mandelbrot.py`
+produces.
+
+**`tools/view_volume.py`** -- look at a volume and actually steer it.
+`logistic_mandelbrot.py` plays a fixed camera path you cannot influence, and
+once that path runs out it prints `length mismatch for elevation/distance/
+azimuth` on every frame forever while the view sits still (upstream issue #50).
+This viewer drops the camera rail:
+
+```bash
+python tools/view_volume.py                       # the volume shipped in data/
+python tools/view_volume.py path/to/other.npz
+python tools/view_volume.py big.npz --downsample 2   # if it will not fit in VRAM
+python tools/view_volume.py --method mip             # other rendering modes
+```
+
+Drag with the left button to orbit, right button or wheel to zoom, shift-drag
+to pan. `m` cycles the rendering method, `f` fits the volume to the window, `r`
+restores the original framing, `+`/`-` trade framerate for quality, `[`/`]`
+change contrast, `s` saves a screenshot, `q` quits.
+
+**`tools/generate_volume.py`** -- build a volume at any resolution, with a
+runtime estimate up front. It calibrates against the machine it runs on rather
+than guessing, and refuses to start if the result would not fit in RAM:
+
+```bash
+python tools/generate_volume.py --dim 500 --oversample 4 --estimate-only
+python tools/generate_volume.py --dim 500 --oversample 4
+```
+
+The default output name is the one `logistic_mandelbrot.py` looks for, so
+setting `D`, `Omax` and `I` in that script to the same values makes it pick the
+new file up.
+
+#### Why the shipped volume looks coarser than the GIF
+
+`data/fractal_mandelbrot_data100_iter1500_ovs1.npz` is a preview: `D = 100` and
+no oversampling. The video used `D = 1000` with 16x oversampling -- a thousand
+times the voxels and 256 times the sampling density. That is the whole
+difference; nothing is broken.
+
+Measured on an i9-7920X (12 cores / 24 threads), generation only, `I = 1500`:
+
+| D | O=1 | O=2 | O=4 | O=8 | O=16 |
+|---|---|---|---|---|---|
+| 500  | 1.2 s | 4.6 s | 15 s | 63 s | ~4 min |
+| 1000 | 4.7 s | 16 s  | ~60 s | ~4 min | ~16 min |
+
+Cost grows as roughly `D^1.83 * O^1.9`; the O=16 column is extrapolated from
+the measured ones. This is far cheaper than the script's own comment suggests
+(it predicts hours) -- that estimate does not match what the kernel actually
+costs.
+
+Two things to know before scaling up:
+
+- **The generator is CPU-only.** `make_triplebrot` is a `@njit(parallel=True)`
+  function, so core count is what matters. A fast GPU does nothing for it. The
+  GPU only matters for *viewing*, where it caps how large a volume you can
+  display.
+- **Memory, not time, is the real ceiling.** The kernel always builds float64,
+  so peak RAM is `D**3 * 8` bytes regardless of how you store it: 0.93 GB at
+  D=500, 7.5 GB at D=1000, 60 GB at D=2000. Stored as float32 (the default, and
+  all a GPU can use anyway) the file is half that.
+
+For viewing, the volume becomes a 3D texture and has to fit in VRAM as float32:
+
+| D | VRAM | fits in 2 GB | fits in 8 GB | fits in 16 GB |
+|---|---|---|---|---|
+| 500  | 0.47 GB | yes | yes | yes |
+| 800  | 1.91 GB | no  | yes | yes |
+| 1000 | 3.7 GB  | no  | yes | yes |
+| 1400 | 10.2 GB | no  | no  | yes |
+
+`--downsample N` shrinks a volume by an NxNxN block maximum before upload, so
+an oversized volume is still viewable on a small card. Block maximum rather
+than striding: the volume is ~97% zeros and plain subsampling would drop most
+of the structure.
+
+#### A caveat on reproducibility
+
+`make_triplebrot` accumulates with `result[i,j,k] += ...` inside a `prange`
+loop, with no atomics. That is a data race: two runs with identical inputs
+differ in a handful of voxels (measured at D=150: 6 voxels out of 67,552
+filled, largest difference 6e-6). It is far too small to see, but it does mean the
+output is not bit-reproducible unless you pin generation to a single thread
+with `--threads 1`.
+
 ----
 
 ## Logistic Map Zoom
