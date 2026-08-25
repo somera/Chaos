@@ -9,3 +9,7 @@ PyOpenGL>=3.1.7
 # nicht direkt importiert, aber von vispy als Fallback fuer die
 # Colormap 'nipy_spectral_r' in logistic_mandelbrot.py benoetigt
 matplotlib>=3.8.0
+
+# fuer tools/render_levels.py (Kontaktbogen); kommt ohnehin mit matplotlib,
+# hier explizit weil direkt importiert
+pillow>=10.0.0

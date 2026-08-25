@@ -7,3 +7,10 @@ __pycache__/
 
 # rendered output frames (logistic_mandelbrot.py / logistic_zoom.py)
 frames/
+
+# Generated volumes. Everything tools/generate_volume.py produces is
+# reproducible in seconds to minutes, so it does not belong in git -- only the
+# preview volume that ships with the upstream project is tracked.
+# Add one anyway with:  git add -f data/<file>.npz
+data/*.npz
+!data/fractal_mandelbrot_data100_iter1500_ovs1.npz

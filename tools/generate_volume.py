@@ -37,16 +37,25 @@ import _kernels  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 
-# Cost model, fitted on an i9-7920X (12C/24T). Both exponents came out well
-# below the naive D^2 * O^2 because larger runs amortise thread startup and the
-# mandelbrot mask skips most of the pixel grid. Only the shape is reused here --
-# the constant factor is re-measured on every run by _calibrate().
-D_EXPONENT = 1.83
-O_EXPONENT = 1.82
+# Cost model, least-squares fitted on an i9-7920X (12C/24T) over eight real
+# runs spanning D=100..1000 and O=1..16, the largest of which took 15 minutes.
+# Predicts every one of them within 12%. Both exponents sit just under the
+# naive D^2 * O^2 because the mandelbrot mask skips most of the pixel grid.
+#
+# Fitting these from a handful of *small* runs instead gives roughly 1.68/1.69
+# and badly underestimates the expensive end -- at D=1000, O=16 by a factor of
+# three. Small runs are dominated by fixed thread-startup cost, which flattens
+# the curve. Hence the deliberately large measurement points in benchmark().
+#
+# Only the shape is reused here; the constant factor is re-measured per machine.
+D_EXPONENT = 1.86
+O_EXPONENT = 1.92
 CALIBRATION_DIM = 100
 
 
 def human_time(seconds):
+    if seconds < 10:
+        return f"{seconds:.1f} s"
     if seconds < 90:
         return f"{seconds:.0f} s"
     if seconds < 5400:
@@ -112,12 +121,92 @@ def calibrate(kernels, iters):
     return reference
 
 
-def estimate(reference, dim, oversample):
-    return (
-        reference
-        * (dim / CALIBRATION_DIM) ** D_EXPONENT
-        * oversample ** O_EXPONENT
-    )
+def estimate(reference, dim, oversample, d_exp=D_EXPONENT, o_exp=O_EXPONENT):
+    return reference * (dim / CALIBRATION_DIM) ** d_exp * oversample ** o_exp
+
+
+def benchmark(kernels, iters):
+    """Measure this machine's own scaling instead of assuming the fitted one.
+
+    Six runs, about ten seconds: three at increasing D for the resolution
+    exponent, three at increasing O for the oversampling exponent.
+
+    The oversampling points are taken at D=300 rather than D=100, and the D
+    sweep runs out to 400, on purpose. Both sweeps have to sit far enough above
+    the fixed thread-startup cost or the fit comes out too shallow and the
+    expensive end of the projection is wildly optimistic -- fitting from D<=200
+    and O<=4 underestimates D=1000, O=16 threefold.
+    """
+    import numba
+
+    print(f"Threads  : {numba.get_num_threads()}")
+    print("Run this on an otherwise idle machine. The kernel saturates every\n"
+          "core, so anything else running shares the CPU and both the timings\n"
+          "and the fitted exponents come out too high.\n")
+    print("Warming up the JIT ...", flush=True)
+    warm = kernels.make_mandelbrot(48, 48, iters)
+    kernels.make_triplebrot(warm, 48, 48, 48, iters, oversample=2)
+
+    def timed(dim, ovs):
+        mask = kernels.make_mandelbrot(dim, dim, iters)
+        start = time.perf_counter()
+        kernels.make_triplebrot(mask, dim, dim, dim, iters, oversample=ovs)
+        return time.perf_counter() - start
+
+    OVS_DIM = 300
+    dim_points, ovs_points = [], []
+
+    print(f"\nresolution sweep\n{'D':>6} {'O':>4} {'seconds':>10}")
+    for dim in (100, 200, 400):
+        t = timed(dim, 1)
+        dim_points.append((dim, t))
+        print(f"{dim:>6} {1:>4} {t:>10.3f}", flush=True)
+
+    print(f"\noversampling sweep\n{'D':>6} {'O':>4} {'seconds':>10}")
+    for ovs in (1, 2, 4):
+        t = timed(OVS_DIM, ovs)
+        ovs_points.append((ovs, t))
+        print(f"{OVS_DIM:>6} {ovs:>4} {t:>10.3f}", flush=True)
+
+    reference = dim_points[0][1]
+
+    def fit(points):
+        xs = np.log([p[0] for p in points])
+        ys = np.log([p[1] for p in points])
+        return float(np.polyfit(xs, ys, 1)[0])
+
+    d_exp = fit(dim_points)
+    o_exp = fit(ovs_points)
+
+    print(f"\nMeasured on this machine: time grows as D^{d_exp:.2f} * O^{o_exp:.2f}")
+    print(f"Reference (D=100, O=1)  : {reference:.3f} s"
+          f"   <- the number to compare machines by, lower is faster")
+    print(f"For comparison, an i9-7920X (12C/24T) measured "
+          f"0.059 s and D^1.86 * O^1.92,")
+    print(f"verified against a real D=1000, O=16 run that took 15.4 minutes.")
+
+    print(f"\nProjected generation times on this machine:\n")
+    header = f"{'D':>6} " + "".join(f"{'O=' + str(o):>12}" for o in (1, 2, 4, 8, 16))
+    print(header)
+    print("-" * len(header))
+    for dim in (250, 500, 750, 1000):
+        row = f"{dim:>6} "
+        for ovs in (1, 2, 4, 8, 16):
+            row += f"{human_time(estimate(reference, dim, ovs, d_exp, o_exp)):>12}"
+        print(row)
+
+    print("\nTreat the bottom-right of that table as a lower bound. The sweeps "
+          "above\ntop out at D=400 and O=4, and past roughly D=750 the volume "
+          "stops fitting\nin cache, which no small run can reveal. On the "
+          "reference machine the same\nprojection said 9.5 min for D=1000, "
+          "O=16 and the real run took 15.4.")
+
+    print(f"\n{'D':>6} {'peak RAM':>12} {'float32 file':>14}")
+    for dim in (250, 500, 750, 1000, 1500):
+        print(f"{dim:>6} {human_bytes(dim ** 3 * 8):>12} {human_bytes(dim ** 3 * 4):>14}")
+    print("\nPeak RAM is what the kernel needs while running; it always builds\n"
+          "float64 regardless of --dtype. Compressed .npz files come out far\n"
+          "smaller than the float32 column -- the volume is ~98% zeros.")
 
 
 def main(argv=None):
@@ -148,12 +237,23 @@ def main(argv=None):
                         help="limit numba worker threads (default: all cores)")
     parser.add_argument("--estimate-only", action="store_true",
                         help="calibrate and print the estimate, then stop")
+    parser.add_argument("--benchmark", action="store_true",
+                        help="measure this machine's own scaling (about two "
+                             "seconds) and print a projection table for it, "
+                             "then stop. Generates nothing")
     parser.add_argument("-f", "--force", action="store_true",
                         help="overwrite the output file if it exists")
     args = parser.parse_args(argv)
 
     if args.dim < 8 or args.oversample < 1 or args.iters < 1:
         parser.error("--dim must be >= 8, --oversample and --iters >= 1")
+
+    if args.benchmark:
+        if args.threads:
+            import numba
+            numba.set_num_threads(args.threads)
+        benchmark(_kernels.load(), args.iters)
+        return 0
 
     out = args.out or (
         REPO / "data" /

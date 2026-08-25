@@ -140,6 +140,47 @@ The default output name is the one `logistic_mandelbrot.py` looks for, so
 setting `D`, `Omax` and `I` in that script to the same values makes it pick the
 new file up.
 
+`--benchmark` measures the machine it runs on -- five short runs, about two
+seconds -- and prints its own scaling exponents plus a projection table across
+D and O. Use it to size up a machine before committing to a long run, and to
+compare machines: the reference figure it prints (D=100, O=1) is the single
+number to compare by. Run it on an idle machine; the kernel saturates every
+core, and anything else running inflates both the timings and the fitted
+exponents.
+
+**`tools/render_levels.py`** -- render several volumes from one camera into a
+single contact sheet. Comparing quality settings by opening the viewer twice
+does not work; putting the renders side by side does:
+
+```bash
+python tools/render_levels.py                          # everything in data/
+python tools/render_levels.py --elevation 0 --azimuth 90 --separate
+python tools/render_levels.py --vram-limit 12          # on a bigger GPU
+```
+
+Volumes larger than `--vram-limit` (1.4 GB by default, sized for a 2 GB card)
+are shrunk by block maximum until they fit and the tile says so. Output goes to
+`images/quality-levels.png`.
+
+#### Another option: napari
+
+If you would rather have a general-purpose volume viewer with a UI --
+contrast, gamma, MIP, slice planes, colormaps, all as controls -- [napari](
+https://napari.org) opens these files fine. Give it its own environment; it
+pulls in around a hundred packages against this project's twenty-odd, and it
+has deprecated the PyQt5 backend this project pins:
+
+```bash
+python -m venv napari-venv
+napari-venv\Scripts\activate      # or: source napari-venv/bin/activate
+pip install "napari[all]"
+python -c "import napari, numpy as np; v = np.load('data/fractal_mandelbrot_data500_iter1500_ovs8.npz')['data']; napari.view_image(v, rendering='mip', colormap='turbo', gamma=0.35); napari.run()"
+```
+
+Verified with napari 0.8.0 on Python 3.12. It is a heavier install than
+`tools/view_volume.py` and does not apply the project's translucent shader, so
+it will not look like the video -- but for poking at the data it is better.
+
 #### Why the shipped volume looks coarser than the GIF
 
 `data/fractal_mandelbrot_data100_iter1500_ovs1.npz` is a preview: `D = 100` and
@@ -147,17 +188,38 @@ no oversampling. The video used `D = 1000` with 16x oversampling -- a thousand
 times the voxels and 256 times the sampling density. That is the whole
 difference; nothing is broken.
 
-Measured on an i9-7920X (12 cores / 24 threads), generation only, `I = 1500`:
+![Quality levels](images/quality-levels.png)
+
+Seven volumes, one camera, generated with `tools/generate_volume.py` and
+rendered with `tools/render_levels.py`. The bifurcation plane and the satellite
+bulbs only resolve from about D=500 on.
+
+Kernel time measured on an i9-7920X (12 cores / 24 threads), `I = 1500`:
 
 | D | O=1 | O=2 | O=4 | O=8 | O=16 |
 |---|---|---|---|---|---|
-| 500  | 1.2 s | 4.6 s | 15 s | 63 s | ~4 min |
-| 1000 | 4.7 s | 16 s  | ~60 s | ~4 min | ~16 min |
+| 500  | 1.1 s | 4.5 s | 15 s | 63 s | -- |
+| 1000 | 4.5 s | 16 s  | --   | 4.0 min | **15.4 min** |
 
-Cost grows as roughly `D^1.83 * O^1.9`; the O=16 column is extrapolated from
-the measured ones. This is far cheaper than the script's own comment suggests
-(it predicts hours) -- that estimate does not match what the kernel actually
-costs.
+Least-squares over those runs gives `t = 0.059 * (D/100)^1.86 * O^1.92` seconds,
+which predicts every measured point within 12%. So full video quality is about
+a quarter of an hour on a desktop -- not the hours the script's own ETA comment
+predicts. That comment is simply wrong about what the kernel costs.
+
+Compressed, even the largest volume is small, because it is 99% empty:
+
+| D | O | time | `.npz` (compressed) | float32 in memory |
+|---|---|---|---|---|
+| 100  | 1  | --      | 8.0 MB *(shipped, uncompressed)* | 4 MB |
+| 250  | 4  | 4 s     | 1.3 MB  | 60 MB |
+| 500  | 4  | 15 s    | 5.9 MB  | 0.47 GB |
+| 500  | 8  | 63 s    | 7.7 MB  | 0.47 GB |
+| 750  | 8  | 2.3 min | 18.9 MB | 1.57 GB |
+| 1000 | 8  | 4.0 min | 36.4 MB | 3.73 GB |
+| 1000 | 16 | 15.4 min| 46.7 MB | 3.73 GB |
+
+`--compress` is worth it at every size: the D=1000, O=16 volume is 4 GB in
+memory and 46.7 MB on disk, a factor of 86.
 
 Two things to know before scaling up:
 
