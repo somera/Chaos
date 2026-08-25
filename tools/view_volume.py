@@ -1,14 +1,22 @@
 """
 Free-flight viewer for a triplebrot volume.
 
-logistic_mandelbrot.py plays a fixed camera path and cannot be steered: once
-the path runs out it spams "length mismatch for elevation/distance/azimuth"
-forever (upstream issue #50) and the view freezes. This viewer drops the
-keyframe animation entirely and just lets you drag the volume around.
+logistic_mandelbrot.py flies a fixed 1440-frame camera path, and for its
+duration -- about half a minute -- camera_move() overwrites elevation, azimuth
+and distance on every single frame, so dragging with the mouse is undone
+immediately. When the path runs out, camera_move() raises IndexError reaching
+for a sixth keyframe and prints "length mismatch for elevation/distance/
+azimuth" on every frame from then on. That is upstream issue #50.
 
-It reuses the look of the original: same colormap, same patched translucent
-shader, same aspect correction -- so what you see here is what the original
-script renders, minus the camera rail.
+Worth knowing: the exception fires *before* the setattr, so from that point the
+camera is never touched again and the volume actually is freely draggable. The
+spam is noise, not a lockup. But you have to wait it out, it never stops, and
+the pose it leaves you in shows very little.
+
+This viewer drops the camera path entirely, so neither happens. It keeps the
+look of the original -- same colormap, same patched translucent shader, same
+aspect correction -- but starts from a pose you can actually see something in
+(pass --original-view for the script's own).
 
 Examples
 --------
@@ -27,6 +35,7 @@ Examples
 
 import argparse
 import ast
+import math
 import sys
 from pathlib import Path
 
@@ -43,8 +52,8 @@ CONTROLS = """
     shift + drag     pan
   Keys
     m                cycle render method
-    r                reset to the original script's framing
-    f                fit the whole volume into the window
+    r                back to the starting view
+    f                fit the volume to the window
     + / -            step size (quality vs. framerate)
     [ / ]            upper contrast limit down / up
     s                save a screenshot next to the volume file
@@ -91,6 +100,45 @@ def block_max(volume, factor):
     return trimmed.reshape(x, factor, y, factor, z, factor).max(axis=(1, 3, 5))
 
 
+def available():
+    """Every volume in data/, smallest first."""
+    return sorted((REPO / "data").glob("*.npz"),
+                  key=lambda p: (p.stat().st_size, p.name))
+
+
+def show_list():
+    volumes = available()
+    if not volumes:
+        print("No volumes in data/. Build one with tools/generate_volume.py.")
+        return
+    print(f"{'file':<48} {'on disk':>10}")
+    for path in volumes:
+        print(f"{path.name:<48} {path.stat().st_size / 1e6:>7.1f} MB")
+    print("\nPass any unambiguous part of a name, e.g.:\n"
+          "    python tools/view_volume.py ovs16")
+
+
+def resolve(spec):
+    """Take a path, or any unambiguous fragment of a name in data/."""
+    if spec.exists():
+        return spec
+
+    text = str(spec)
+    matches = [p for p in available() if text in p.name]
+    if len(matches) == 1:
+        return matches[0]
+    if not matches:
+        raise SystemExit(
+            f"{spec} is neither a file nor part of any name in data/.\n"
+            f"Run  python tools/view_volume.py --list  to see what is there."
+        )
+    raise SystemExit(
+        f"'{text}' matches {len(matches)} volumes:\n  "
+        + "\n  ".join(p.name for p in matches)
+        + "\nBe more specific."
+    )
+
+
 def load_volume(path):
     if path.suffix == ".npy":
         return np.load(path)
@@ -114,8 +162,11 @@ def main(argv=None):
         epilog=__doc__.split("Examples\n--------\n")[1] + CONTROLS,
     )
     parser.add_argument("volume", nargs="?", type=Path, default=DEFAULT_VOLUME,
-                        help=f"an .npz or .npy volume "
-                             f"(default: {DEFAULT_VOLUME.relative_to(REPO).as_posix()})")
+                        help="an .npz/.npy volume, or any unambiguous part of a "
+                             "name in data/ -- 'ovs16' is enough (default: the "
+                             "volume that ships with the repo)")
+    parser.add_argument("-l", "--list", action="store_true",
+                        help="list the volumes in data/ and exit")
     parser.add_argument("--method", default="translucent",
                         choices=("translucent", "mip", "attenuated_mip", "additive",
                                  "iso", "average", "minip"),
@@ -137,14 +188,21 @@ def main(argv=None):
     parser.add_argument("--no-patch", action="store_true",
                         help="skip the original's translucent shader patch and use "
                              "vispy's stock one")
+    parser.add_argument("--original-view", action="store_true",
+                        help="start from logistic_mandelbrot.py's own camera "
+                             "pose (straight down, far away). Faithful, but it "
+                             "shows almost nothing until you zoom in")
     parser.add_argument("--no-enhance", action="store_true",
                         help="skip the sqrt brightening of the x-z plane that the "
                              "original applies to make the logistic map stand out")
     args = parser.parse_args(argv)
 
-    if not args.volume.exists():
-        parser.error(f"{args.volume} does not exist. Generate one with "
-                     f"tools/generate_volume.py, or pass a different path.")
+    if args.list:
+        show_list()
+        return 0
+
+    args.volume = resolve(args.volume)
+
     if args.downsample < 1:
         parser.error("--downsample must be >= 1")
 
@@ -220,15 +278,35 @@ def main(argv=None):
     visual.transform.rotate(90, [0, 1, 0])
     visual.transform.translate([0, 1 / 6 * volume.shape[1], volume.shape[0]])
 
-    start_distance = 5000 * volume.shape[0] / 100
-    camera = scene.cameras.TurntableCamera(parent=view.scene, fov=2.0,
+    FOV = 2.0
+    camera = scene.cameras.TurntableCamera(parent=view.scene, fov=FOV,
                                            name="Turntable")
     view.camera = camera
 
+    def fit_distance(fill=1.15):
+        """Distance at which the volume roughly fills the frame.
+
+        vispy's own camera.set_range() is useless here: at fov=2 the framing is
+        driven by `distance`, and set_range() only touches scale_factor and
+        center. Measured, it changes the rendered image by nothing at all.
+        So compute it from the geometry instead -- at distance d the visible
+        extent is 2*d*tan(fov/2).
+        """
+        return max(volume.shape) / (fill * 2 * math.tan(math.radians(FOV / 2)))
+
     def reset_camera():
-        camera.elevation = 90
-        camera.azimuth = 0
-        camera.distance = start_distance
+        if args.original_view:
+            # Exactly what logistic_mandelbrot.py starts with. Looking straight
+            # down from far away: measured 5% of the frame non-black, and
+            # elevation is clamped at 90 so dragging *down* does nothing --
+            # which reads as "the mouse is broken". Available on request only.
+            camera.elevation = 90
+            camera.azimuth = 0
+            camera.distance = 5000 * volume.shape[0] / 100
+        else:
+            camera.elevation = 20
+            camera.azimuth = 30
+            camera.distance = fit_distance()
 
     reset_camera()
 
@@ -247,7 +325,7 @@ def main(argv=None):
             canvas.update()
 
         elif key == "f":
-            camera.set_range()
+            camera.distance = fit_distance()
             canvas.update()
 
         elif key == "m":

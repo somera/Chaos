@@ -110,22 +110,56 @@ original shader patch, so what they produce is what `logistic_mandelbrot.py`
 produces.
 
 **`tools/view_volume.py`** -- look at a volume and actually steer it.
-`logistic_mandelbrot.py` plays a fixed camera path you cannot influence, and
-once that path runs out it prints `length mismatch for elevation/distance/
-azimuth` on every frame forever while the view sits still (upstream issue #50).
-This viewer drops the camera rail:
 
 ```bash
-python tools/view_volume.py                       # the volume shipped in data/
-python tools/view_volume.py path/to/other.npz
-python tools/view_volume.py big.npz --downsample 2   # if it will not fit in VRAM
-python tools/view_volume.py --method mip             # other rendering modes
+python tools/view_volume.py --list       # what is in data/
+python tools/view_volume.py              # the volume shipped with the repo
+python tools/view_volume.py ovs16        # any unambiguous part of a name
+python tools/view_volume.py ovs16 --downsample 2    # if it will not fit in VRAM
+python tools/view_volume.py --method mip
 ```
 
 Drag with the left button to orbit, right button or wheel to zoom, shift-drag
 to pan. `m` cycles the rendering method, `f` fits the volume to the window, `r`
-restores the original framing, `+`/`-` trade framerate for quality, `[`/`]`
+returns to the starting view, `+`/`-` trade framerate for quality, `[`/`]`
 change contrast, `s` saves a screenshot, `q` quits.
+
+It deliberately does *not* start from the camera pose in
+`logistic_mandelbrot.py:472-474`. That pose looks straight down from far away
+and fills 5% of the frame -- and since elevation is clamped at 90, dragging
+*downwards* out of it does nothing at all, which reads as a broken mouse. The
+default here is elevation 20, azimuth 30, at a distance computed from the
+volume size: 29% of the frame, same framing at every resolution.
+`--original-view` gives you the script's pose if you want it.
+
+#### About issue #50, and what it actually means
+
+Running `logistic_mandelbrot.py` prints `length mismatch for elevation`, then
+`distance`, then `azimuth`, over and over. `camera_move()`
+(`logistic_mandelbrot.py:485`) walks five keyframes in blocks of `F = 360`
+frames and interpolates between `keyframes[k][phase]` and
+`keyframes[k][phase + 1]`. At frame 1440 `phase` reaches 4, the second index
+runs past the end of a five-element list, and the `except IndexError` on line
+531 prints the message. Nothing stops the timer, so it repeats on every frame
+for as long as the program runs.
+
+It looks worse than it is. The exception fires while evaluating the arguments
+to `smooth()`, so `setattr(view.camera, k, val)` on line 530 never executes --
+from frame 1440 on, nothing writes to the camera any more and **the volume
+becomes freely draggable**. The message is really "the camera ride is over, it
+is yours now". Before that point the opposite is true: for the first 1440
+frames (around half a minute here) `camera_move()` overwrites elevation,
+azimuth and distance every frame, so mouse input is undone as fast as you
+produce it. Only `fov` and `center` are not in the keyframes, so shift-drag and
+shift-right-drag work throughout.
+
+Three ways out, in order of effort:
+
+- `python logistic_mandelbrot.py > NUL` (`> /dev/null` in bash) -- silences the
+  message without touching anything. You still wait out the camera ride.
+- Set `play = False` on line 329 -- no message at all, camera free from the
+  start. Combine with the pose from lines 472-474 or you land on the 5% view.
+- Use `tools/view_volume.py`, which has neither problem.
 
 **`tools/generate_volume.py`** -- build a volume at any resolution, with a
 runtime estimate up front. It calibrates against the machine it runs on rather
