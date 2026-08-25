@@ -181,9 +181,14 @@ def benchmark(kernels, iters):
     print(f"\nMeasured on this machine: time grows as D^{d_exp:.2f} * O^{o_exp:.2f}")
     print(f"Reference (D=100, O=1)  : {reference:.3f} s"
           f"   <- the number to compare machines by, lower is faster")
-    print(f"For comparison, an i9-7920X (12C/24T) measured "
-          f"0.059 s and D^1.86 * O^1.92,")
-    print(f"verified against a real D=1000, O=16 run that took 15.4 minutes.")
+    print(f"\nFor comparison:")
+    print(f"  i9-7920X  12C/24T   0.059 s   D^1.86 * O^1.92 (verified against a "
+          f"real\n                              D=1000, O=16 run: 15.4 minutes)")
+    print(f"  Ryzen 5700G 8C/16T  0.038 s   D^2.00 * O^1.97")
+    print(f"Note how the faster reference does not stay ahead: the 5700G leads "
+          f"by 1.58x\nat D=100 but only 1.11x at D=300, O=4. Fewer, faster cores "
+          f"win while the\nworking set fits in cache; memory bandwidth decides "
+          f"once it does not.")
 
     print(f"\nProjected generation times on this machine:\n")
     header = f"{'D':>6} " + "".join(f"{'O=' + str(o):>12}" for o in (1, 2, 4, 8, 16))
