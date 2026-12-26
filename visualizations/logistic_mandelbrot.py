@@ -31,29 +31,36 @@ import math
 from pathlib import Path
 
 import os
+import subprocess
 
 # ---- FUNCTIONS
 
 def ffmpeg():
     """ Render the frames we have created into a ProRes mov"""
 
-    global rec_prefix, project_name, dropbox_folder
+    convert_cmd = ['ffmpeg', '-f', 'image2', '-framerate', '24',
+                   '-i', f'{frame_dir}/{project_name}_%d.png',
+                   '-c:v', 'prores_ks', '-profile:v', '3',
+                   f'{rec_prefix}/{project_name}.mov']
 
-    convert_cmd = (f"""ffmpeg -f image2 -framerate 24"""
-                       f""" -i {rec_prefix}/{project_name}/{project_name}_%d.png"""
-                       f""" -c:v prores_ks -profile:v 3 {dropbox_folder}/{project_name}.mov""")
+    print('CONVERTING >>>', *convert_cmd)
 
-    print('CONVERTING >>>', convert_cmd)
+    try:
+        converted = subprocess.run(convert_cmd).returncode == 0
+    except FileNotFoundError:
+        print('ffmpeg was not found on the PATH')
+        converted = False
 
-    os.system(convert_cmd)
+    if not converted:
+        # the frames took a while to render: keep them unless the movie exists
+        print(f'No movie written, the frames are still in {frame_dir}')
+        quit()
 
-    dir = (f"./{rec_prefix}/{project_name}")
+    print('REMOVING >>>', frame_dir)
 
-    print('REMOVING >>>', dir)
-
-    filelist = [f for f in os.listdir(dir) if f.endswith(".png") ]
+    filelist = [f for f in os.listdir(frame_dir) if f.endswith(".png") ]
     for f in filelist:
-        os.remove(os.path.join(dir, f))
+        os.remove(os.path.join(frame_dir, f))
 
     print(f"{project_name} is rendered")
 
@@ -317,8 +324,11 @@ I = 1500 # maximum iterations in the mandelbrot calculation
 # rec_size = (2538, 1080) # frame resolution, that we used in the video
 rec_size = (1280, 720) # a better resolution for most screens
 
+# the repository root, so the script works from any directory
+REPO = Path(__file__).resolve().parent.parent
+
 # where to put the frames
-rec_prefix = './frames'
+rec_prefix = REPO / 'frames'
 project_name = f'fractal_mandelbrot_{D}'
 frame_dir = Path(f'{rec_prefix}/{project_name}')
 
@@ -334,7 +344,7 @@ generate = False
 
 # ---- RUNTIME
 
-data_prefix = './data'
+data_prefix = REPO / 'data'
 datafile = f'{data_prefix}/fractal_mandelbrot_data{D}_iter{I}_ovs{Omax}.npz'
 
 if not Path(rec_prefix).exists():

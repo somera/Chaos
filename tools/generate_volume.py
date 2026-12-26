@@ -224,7 +224,7 @@ def main(argv=None):
                         help="voxels per side of the volume cube (default: 500)")
     parser.add_argument("-O", "--oversample", type=int, default=1,
                         help="spatial oversampling against aliasing; cost grows "
-                             "as O^1.8 (default: 1, the video used 16)")
+                             "as O^1.9 (default: 1, the video used 16)")
     parser.add_argument("-I", "--iters", type=int, default=1500,
                         help="mandelbrot iterations (default: 1500)")
     parser.add_argument("-o", "--out", type=Path, default=None,
@@ -243,7 +243,7 @@ def main(argv=None):
     parser.add_argument("--estimate-only", action="store_true",
                         help="calibrate and print the estimate, then stop")
     parser.add_argument("--benchmark", action="store_true",
-                        help="measure this machine's own scaling (about two "
+                        help="measure this machine's own scaling (about ten "
                              "seconds) and print a projection table for it, "
                              "then stop. Generates nothing")
     parser.add_argument("-f", "--force", action="store_true",
@@ -349,7 +349,7 @@ def main(argv=None):
     print(f"\nView it with:")
     print(f"    python tools/view_volume.py {shown}")
     print(f"or through the original script, by setting these near the top of "
-          f"logistic_mandelbrot.py:")
+          f"visualizations/logistic_mandelbrot.py:")
     print(f"    D = {args.dim}")
     print(f"    Omax = {args.oversample}")
     print(f"    I = {args.iters}")

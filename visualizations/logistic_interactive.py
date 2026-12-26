@@ -609,6 +609,7 @@ class Widget(QWidget):
         self.controls.rate.valueChanged.connect(self.update_plot)
         self.controls.rate_box.valueChanged.connect(self.update_plot)
         self.controls.ipop.valueChanged.connect(self.update_plot)
+        self.controls.ipop_box.valueChanged.connect(self.update_plot)
         self.controls.cobweb_box.stateChanged.connect(self.update_plot)
         self.controls.series_box.stateChanged.connect(self.update_plot)
         self.controls.bifurc_box.stateChanged.connect(self.update_plot)
@@ -626,6 +627,7 @@ class Widget(QWidget):
         print('Reset')
         self.animate = False
         self.timer.stop()
+        self.controls.animb.setText('Play')
         self.f = 0
         self.update_plot()
 

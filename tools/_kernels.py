@@ -32,7 +32,8 @@ WANTED = [
     "make_triplebrot",
 ]
 
-SOURCE = Path(__file__).resolve().parent.parent / "logistic_mandelbrot.py"
+SOURCE = (Path(__file__).resolve().parent.parent / "visualizations"
+          / "logistic_mandelbrot.py")
 
 HEADER = '''"""
 AUTO-GENERATED -- do not edit.

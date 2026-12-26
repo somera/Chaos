@@ -44,7 +44,7 @@ import numpy as np
 
 REPO = Path(__file__).resolve().parent.parent
 DEFAULT_VOLUME = REPO / "data" / "fractal_mandelbrot_data100_iter1500_ovs1.npz"
-SOURCE = REPO / "logistic_mandelbrot.py"
+SOURCE = REPO / "visualizations" / "logistic_mandelbrot.py"
 
 CONTROLS = """
   Mouse
@@ -283,7 +283,8 @@ def main(argv=None):
     view = canvas.central_widget.add_view()
 
     volume_class = scene.visuals.Volume
-    if not args.no_patch and args.method == "translucent":
+    if not args.no_patch:
+        # Whatever method we start in: 'm' can switch to translucent later.
         snippets = load_translucent_snippets()
 
         class PatchedVolume(scene.visuals.Volume):
@@ -300,7 +301,7 @@ def main(argv=None):
                           method=args.method, relative_step_size=args.step,
                           clim=clim)
 
-    if not args.no_patch and args.method == "translucent":
+    if not args.no_patch:
         # Confirm the patch landed in the class dict the shader is built from.
         # (Reading back the assembled GLSL is not an option: vispy keeps the
         # fragment shader as an unexpanded template object until draw time.)

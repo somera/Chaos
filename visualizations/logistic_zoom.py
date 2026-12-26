@@ -28,6 +28,7 @@ from pathlib import Path
 from time import time
 
 import os
+import subprocess
 
 from numba import jit, prange
 
@@ -42,7 +43,8 @@ gens = 100
 rates = 5000
 #rates = 20000 # used in final rendering
 
-rec_prefix = './frames'
+# frames/ in the repository root, whatever directory the script is started from
+rec_prefix = Path(__file__).resolve().parent.parent / 'frames'
 project_name = 'logistic_zoom'
 
 # Adding this in makes the visualization only create bifurcation labels
@@ -53,7 +55,7 @@ project_name = 'logistic_zoom'
 frame_dir = Path(f'{rec_prefix}/{project_name}')
 
 if not frame_dir.exists() and record_project:
-    frame_dir.mkdir()
+    frame_dir.mkdir(parents=True)
 
 feigens = [
     1.0,        # 1
@@ -451,18 +453,29 @@ class Figure(vp.Fig):
             rec_prefix = self.rec['pre']
             project_name = self.rec['name']
 
-            convert_cmd = (f"""ffmpeg -f image2 -framerate {self.rec_fps}"""
-                               f""" -i {rec_prefix}/{project_name}/{project_name}_%d.png"""
-                               f""" -c:v prores_ks -profile:v 3 {project_name}.mov""")
+            convert_cmd = ['ffmpeg', '-f', 'image2',
+                           '-framerate', str(self.rec_fps),
+                           '-i', f'{frame_dir}/{project_name}_%d.png',
+                           '-c:v', 'prores_ks', '-profile:v', '3',
+                           f'{rec_prefix}/{project_name}.mov']
 
-            print('CONVERTING >>>', convert_cmd)
+            print('CONVERTING >>>', *convert_cmd)
 
-            os.system(convert_cmd)
+            try:
+                converted = subprocess.run(convert_cmd).returncode == 0
+            except FileNotFoundError:
+                print('ffmpeg was not found on the PATH')
+                converted = False
 
-            dir = (f"./{rec_prefix}/{project_name}")
-            filelist = [f for f in os.listdir(dir) if f.endswith(".png") ]
+            if not converted:
+                # the frames took a while to render: keep them unless the
+                # movie exists
+                print(f'No movie written, the frames are still in {frame_dir}')
+                exit()
+
+            filelist = [f for f in os.listdir(frame_dir) if f.endswith(".png") ]
             for f in filelist:
-                os.remove(os.path.join(dir, f))
+                os.remove(os.path.join(frame_dir, f))
 
             print("Logistic zoom is completed")
             exit()
