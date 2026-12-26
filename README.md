@@ -119,7 +119,8 @@ This visualization creates a cobweb plot, time series graph, and bifurcation plo
   change `self.fmax` in `Widget.__init__` and the animation really runs that long.
 - **The initial population** only reacted to the slider. Typing a number works now
   as well.
-- **Reset** during an animation left the button on "Pause". It says "Play" again.
+- **The Play button** stayed on "Pause" after a reset and at the end of the
+  animation. Now it goes back to "Play", and pressing it starts from the beginning.
 
 ----
 

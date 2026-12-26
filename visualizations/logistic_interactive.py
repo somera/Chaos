@@ -750,7 +750,11 @@ class Widget(QWidget):
         self.f += 1
 
         if self.f >= self.fmax:
+            # finished: the last frame stays, and Play starts from the beginning
+            self.animate = False
             self.timer.stop()
+            self.f = 0
+            self.controls.animb.setText('Play')
 
 
 if __name__ == '__main__':
