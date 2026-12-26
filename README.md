@@ -1,53 +1,54 @@
 # Chaos
 #### Visualizations connecting chaos theory, fractals, and  the logistic map!
 ###### Written by [Jonny Hyman](https://www.jonnyhyman.com), 2020
-###### Local fork of <https://github.com/jonnyhyman/Chaos>, updated to run on Python 3.15 (2026-12-26)
-
-> **What changed in this fork:** dependency floors in `requirements.txt` were
-> raised so that all three scripts install and run on Python 3.15 (the original
-> pins target Python 3.6–3.10 and have no wheels for it). `matplotlib` is kept
-> as a dependency because vispy needs it to resolve the `nipy_spectral_r`
-> colormap used by `logistic_mandelbrot.py`. The setup instructions below now
-> use a project-local `.venv`, and the image links are relative instead of
-> pointing at GitHub. The three scripts moved to `visualizations/`. They still
-> draw what they always drew; what changed in them are bug fixes: the
-> interactive plots (see [below](#logistic-map---interactive)) and recording to
-> a movie, which could not finish or lost its frames.
+###### Fork of <https://github.com/jonnyhyman/Chaos>, updated to run on Python 3.15 (2026-12-26)
 
 This code was developed for [this YouTube video from Veritasium](https://www.youtube.com/watch?v=ovJcsL7vyrk)
 
 This is not a library, but rather a collection of standalone scripts! As such, there is a bit of code duplication between scripts.
 
-# Layout
+# What is different in this fork
+
+The three visualizations are still the ones from the video. Around them, a few
+things have changed:
+
+- Everything runs on Python 3.15. The original was written for Python 3.6 to 3.10.
+- A handful of bugs are gone: in the interactive plots, in recording movies, and
+  in how the 3D volumes are computed. You can read about each of them in its
+  section below.
+- There are three small tools for generating, viewing and comparing 3D volumes.
+
+Here is where to find things:
 
 | | |
 |---|---|
 | `visualizations/` | the three scripts from the video |
-| `tools/` | helpers added in this fork: generate, view and compare volumes |
-| `data/` | volumes for the 3D view; only the preview is tracked in git |
-| `images/`, `docs/` | pictures for this README, inventory of the forks |
-| `frames/` | created when needed: recorded frames and movies, not tracked |
+| `tools/` | the helpers for 3D volumes |
+| `data/` | the volumes themselves; only a small preview comes with the repository |
+| `images/` | the pictures in this README |
+| `frames/` | recorded frames and movies, created when you need it |
+
+Curious whether one of the other 300 or so forks has something useful to offer?
+[docs/forks.md](docs/forks.md) went through them. Short answer: not really.
 
 # Quick start guide
 
-Tested with **Python 3.15** on Windows 11. Older versions from 3.9 on should
-work too. `requirements.txt` skips PyQt5 5.15.12 on purpose: on Windows it
-crashes as soon as a window is created, or claims that `no Qt platform plugin
-could be initialized`.
+This has been tested with **Python 3.15** on Windows 11. Anything from Python 3.9
+on should work too.
 
 #### Set up a virtual environment and install the dependencies
 
-**Windows — PowerShell**
+**Windows, PowerShell**
 ```powershell
 py -3.15 -m venv .venv
 .venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
-If activation is blocked, allow it for the current session with
-`Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned`.
+If PowerShell refuses to run the activation script, allow it for the current
+session with `Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned`.
 
-**Windows — Git Bash**
+**Windows, Git Bash**
 ```bash
 py -3.15 -m venv .venv
 source .venv/Scripts/activate
@@ -55,7 +56,7 @@ python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-**macOS / Linux — bash / zsh**
+**macOS / Linux**
 ```bash
 python3.15 -m venv .venv
 source .venv/bin/activate
@@ -63,8 +64,8 @@ python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-The environment only has to be created once. In every new shell just activate
-it again (the `Activate.ps1` / `source ... activate` line). `deactivate` leaves it.
+You only need to do this once. After that, activating the environment is enough
+whenever you open a new shell, and `deactivate` gets you out of it again.
 
 #### Run a visualization
 With the environment active, run whichever script you're interested in:
@@ -73,21 +74,24 @@ python visualizations/logistic_interactive.py
 python visualizations/logistic_mandelbrot.py
 python visualizations/logistic_zoom.py
 ```
-Without activating, call the interpreter directly — `.venv\Scripts\python.exe
-visualizations\logistic_interactive.py` on Windows, `.venv/bin/python
-visualizations/logistic_interactive.py` elsewhere.
 
 #### If you run into problems
 
-`ModuleNotFoundError: No module named '<something>'` from deep inside numba,
-naming a module that has nothing to do with anything: numba's `cache=True`
-pickles the defining module's name into `__pycache__` and re-imports it on the
-next run, so a cache written while the script was imported under another name
-poisons later runs. Delete `__pycache__` and it goes away.
+Two problems have a known cause:
+
+- **"No Qt platform plugin could be initialized"**, or a crash as soon as a window
+  should open: you probably have PyQt5 5.15.12, which is broken on Windows.
+  `requirements.txt` skips that version, so running
+  `pip install -r requirements.txt` again fixes it.
+- **`ModuleNotFoundError` from deep inside numba**, about a module you have never
+  heard of: numba's cache got mixed up. Delete the `__pycache__` folder next to the
+  script and start it again.
+
+For everything else:
 
 0. Google the problem you're running into
 1. If it seems to be a problem with **this** code, check if others are having the
-   same problem in the "Issues" of the upstream repository:
+   same problem in the "Issues" of the original repository:
    <https://github.com/jonnyhyman/Chaos>
 2. Post an issue there if no one else has encountered the same thing
 
@@ -103,27 +107,19 @@ This visualization creates a cobweb plot, time series graph, and bifurcation plo
 - Spacebar: play/pause
 - Backspace: reset view & animation
 
-Two upstream issues are fixed here, plus two smaller bugs: typing an initial
-population into its box now redraws the plots (only the slider did), and
-"Reset" during an animation puts the button back to "Play".
+#### What was fixed here
 
-**Issue #23** -- a plot that will not come back. Toggling checkboxes normally is
-fine; the bug needs all three off at some point. Hiding the last one collapses
-the `GraphicsLayoutWidget` grid to the bare row height, and showing a plot again
-does not restore the size hints, so it returns at roughly 151x96 px in an 800 px
-window and looks like it never appeared. Re-applying the geometry at the end of
-`redraw_plots()` and `animate_plot()` rebuilds them (`layout.invalidate()` and
-re-adding the items both do nothing). Measured before: `151x96`. After:
-`1234x760`. Without the fix, resizing the window by a pixel also works.
-
-**Issue #40** -- the animation stopping at 100. `self.fmax = 100` is not an
-arbitrary cap, it is exactly where the data runs out: `cobweb_plot` was called
-without `cobweb_n`, whose default 100 yields `1 + 3*100` points, and the
-animation strides three at a time. Raising `fmax` alone therefore keeps the
-counter going while the picture stands still -- the "it doesn't add up" in the
-issue. `cobweb_n=self.fmax` is now passed at both call sites, and `fmax` lives
-in one place (`__init__`) so it can be changed there. Measured at `fmax = 300`:
-300 points with the fix, 101 without.
+- **Plots that never came back**
+  ([issue #23](https://github.com/jonnyhyman/Chaos/issues/23)). If you switched all
+  three plots off and one back on, it came back tiny, about 150 by 100 pixels. Now
+  it fills the window again.
+- **The animation got stuck at 100 steps**
+  ([issue #40](https://github.com/jonnyhyman/Chaos/issues/40)). Raising the limit in
+  the code didn't help, because only 100 steps were ever computed. Now you can
+  change `self.fmax` in `Widget.__init__` and the animation really runs that long.
+- **The initial population** only reacted to the slider. Typing a number works now
+  as well.
+- **Reset** during an animation left the button on "Pause". It says "Play" again.
 
 ----
 
@@ -135,125 +131,105 @@ Here we see the Mandelbrot set on the x-y plane, and iterations of the Mandelbro
 
 Final visualization is accomplished by a volume rendering of 1000x1000x1000 voxels, oversampled by 16 to reduce aliasing. At that resolution the visual _does not run in realtime_.
 
-By default the script does **not** compute anything: it loads the precomputed
-volume `data/fractal_mandelbrot_data100_iter1500_ovs1.npz` (100³ voxels, 1500
-iterations, no oversampling) and renders that. Set `generate = True` near the
-top of the script to recompute the volume from scratch and overwrite the `.npz`
-— the surrounding parameters `D` (cube side length), `I` (iterations) and
-`Omax` (oversampling) control the cost, which grows very quickly.
+If you would like to see the connection on paper first, look at
+[this diagram](https://de.wikipedia.org/wiki/Datei:Verhulst-Mandelbrot-Bifurcation.jpg)
+from the German Wikipedia article on the
+[Mandelbrot set](https://de.wikipedia.org/wiki/Mandelbrot-Menge). It puts the
+bifurcation plot right above the Mandelbrot set, so you can see which bulb belongs
+to which fork. The 3D view shows the same thing with both in one space. For the
+mathematically inclined: the logistic map `x → r·x·(1 − x)` turns into `z → z² + c`
+if you choose `c = r/2 · (1 − r/2)`.
 
-Set `rec = True` to write frames to `frames/` instead of showing a window;
-`ffmpeg` on your PATH is then needed to turn them into a movie, which ends up in
-`frames/` as well. The frames are deleted once the movie is written and kept if
-`ffmpeg` is missing or fails.
+#### Settings in the script
 
-### tools/ -- viewing and generating volumes
+When you start the script, it loads a small ready-made volume and flies the camera
+around it. You can change that near the top of the file:
 
-Two helpers added in this fork. They are not part of the upstream project and
-do not change any of its code; they reuse the original numba kernels and the
-original shader patch, so what they produce is what `logistic_mandelbrot.py`
-produces.
+- `generate = True` computes the volume instead of loading it, and overwrites the
+  file in `data/`. `D` is the size of the cube, `I` the number of iterations and
+  `Omax` the oversampling. The first and the last make it slow very quickly.
+- `rec = True` records a movie instead of opening a window. You need `ffmpeg` for
+  that. The movie ends up in `frames/`. If `ffmpeg` is missing or fails, your frames
+  are still there. (In the original, recording crashed just before the movie was
+  made.)
 
-**`tools/view_volume.py`** -- look at a volume and actually steer it.
+#### "length mismatch", and why the mouse does nothing at first
+
+For about the first half minute the camera flies along a fixed path, and if you turn
+or zoom with the mouse, that is undone right away. Then the path ends, and the script
+starts printing `length mismatch for elevation` over and over
+([issue #50](https://github.com/jonnyhyman/Chaos/issues/50)).
+
+That looks like a crash, but it's harmless. It only means that there is no next
+stop on the camera path. From then on you can turn the volume with the mouse as you
+like.
+
+If you don't want to wait, set `play = False` near the top of the script, or use the
+viewer described next. It was made for looking around.
+
+### Tools for 3D volumes
+
+The tools use the same code for computing and drawing as `logistic_mandelbrot.py`,
+so the results match. Every one of them explains its options with `--help`.
+
+#### Looking at a volume: `tools/view_volume.py`
 
 ```bash
-python tools/view_volume.py --list       # what is in data/, with shorthands
-python tools/view_volume.py              # the volume shipped with the repo
-python tools/view_volume.py 500x8        # D=500, 8x oversampled
-python tools/view_volume.py 1000x16 --downsample 2   # if it will not fit in VRAM
-python tools/view_volume.py --method mip
+python tools/view_volume.py              # the preview that comes with the repository
+python tools/view_volume.py --list       # what else is in data/
+python tools/view_volume.py 500x8        # D=500 with 8x oversampling
+python tools/view_volume.py 1000x16 --downsample 2   # too big for your graphics card?
 ```
 
-Volumes are picked by a `DxO` shorthand -- `500x8`, `1000x16`; `/`, `:` and `,`
-work as separators too -- or by a full path, or by any unambiguous part of a
-file name. An ambiguous fragment lists the candidates with their shorthands
-instead of guessing. `tools/render_levels.py` takes the same shorthands, so
-`python tools/render_levels.py 100x1 1000x16` puts just those two side by side.
+`500x8` is short for the file with `D = 500` and 8x oversampling. A path or a unique
+part of the file name works too.
 
-Drag with the left button to orbit, right button or wheel to zoom, shift-drag
-to pan. `m` cycles the rendering method, `f` fits the volume to the window, `r`
-returns to the starting view, `+`/`-` trade framerate for quality, `[`/`]`
-change contrast, `s` saves a screenshot, `q` quits.
+| | |
+|---|---|
+| left button | turn |
+| right button or wheel | zoom |
+| shift + drag | move |
+| `m` | next rendering method |
+| `f` / `r` | fit to window / back to the start |
+| `+` / `-` | faster / nicer |
+| `[` / `]` | contrast |
+| `s` | save a screenshot next to the volume |
+| `q` | quit |
 
-It deliberately does *not* start from the camera pose that
-`logistic_mandelbrot.py` sets on `view.camera`. That pose looks straight down from far away
-and fills 5% of the frame -- and since elevation is clamped at 90, dragging
-*downwards* out of it does nothing at all, which reads as a broken mouse. The
-default here is elevation 20, azimuth 30, at a distance computed from the
-volume size: 29% of the frame, same framing at every resolution.
-`--original-view` gives you the script's pose if you want it.
-
-#### About issue #50, and what it actually means
-
-Running `logistic_mandelbrot.py` prints `length mismatch for elevation`, then
-`distance`, then `azimuth`, over and over. Its `camera_move()` walks five keyframes in blocks of `F = 360`
-frames and interpolates between `keyframes[k][phase]` and
-`keyframes[k][phase + 1]`. At frame 1440 `phase` reaches 4, the second index
-runs past the end of a five-element list, and the `except IndexError` there
-prints the message. Nothing stops the timer, so it repeats on every frame
-for as long as the program runs.
-
-It looks worse than it is. The exception fires while evaluating the arguments
-to `smooth()`, so `setattr(view.camera, k, val)` never executes --
-from frame 1440 on, nothing writes to the camera any more and **the volume
-becomes freely draggable**. The message is really "the camera ride is over, it
-is yours now". Before that point the opposite is true: for the first 1440
-frames (around half a minute here) `camera_move()` overwrites elevation,
-azimuth and distance every frame, so mouse input is undone as fast as you
-produce it. Only `fov` and `center` are not in the keyframes, so shift-drag and
-shift-right-drag work throughout.
-
-Three ways out, in order of effort:
-
-- `python visualizations/logistic_mandelbrot.py > NUL` (`> /dev/null` in bash) -- silences the
-  message without touching anything. You still wait out the camera ride.
-- Set `play = False` near the top of the script -- no message at all, camera
-  free from the start. You land on the 5% view, so change the
-  `view.camera.elevation` and `distance` it starts with as well.
-- Use `tools/view_volume.py`, which has neither problem.
-
-**`tools/generate_volume.py`** -- build a volume at any resolution, with a
-runtime estimate up front. It calibrates against the machine it runs on rather
-than guessing, and refuses to start if the result would not fit in RAM:
+#### Making a volume: `tools/generate_volume.py`
 
 ```bash
 python tools/generate_volume.py --dim 500 --oversample 4 --estimate-only
-python tools/generate_volume.py --dim 500 --oversample 4
+python tools/generate_volume.py --dim 500 --oversample 4 --compress
 ```
 
-The default output name is the one `logistic_mandelbrot.py` looks for, so
-setting `D`, `Omax` and `I` in that script to the same values makes it pick the
-new file up.
+Before it starts, it tells you roughly how long it will take on your computer, and
+it refuses if there isn't enough memory. Use `--compress`: the volumes are almost
+entirely empty, so the files become tiny.
 
-`--benchmark` measures the machine it runs on -- six short runs, about ten
-seconds -- and prints its own scaling exponents plus a projection table across
-D and O. Use it to size up a machine before committing to a long run, and to
-compare machines: the reference figure it prints (D=100, O=1) is the single
-number to compare by. Run it on an idle machine; the kernel saturates every
-core, and anything else running inflates both the timings and the fitted
-exponents.
+The file gets the name that `logistic_mandelbrot.py` looks for. Set `D`, `Omax` and
+`I` there to the same values and the script picks it up.
 
-**`tools/render_levels.py`** -- render several volumes from one camera into a
-single contact sheet. Comparing quality settings by opening the viewer twice
-does not work; putting the renders side by side does:
+To find out how fast your computer is, run it with `--benchmark`. That takes about
+ten seconds and works best when nothing else is running.
+
+#### Comparing volumes: `tools/render_levels.py`
 
 ```bash
-python tools/render_levels.py                          # everything in data/
-python tools/render_levels.py --elevation 0 --azimuth 90 --separate
-python tools/render_levels.py --vram-limit 12          # on a bigger GPU
+python tools/render_levels.py                      # everything in data/
+python tools/render_levels.py 100x1 1000x16        # just these two
+python tools/render_levels.py --vram-limit 12      # with a bigger graphics card
 ```
 
-Volumes larger than `--vram-limit` (1.4 GB by default, sized for a 2 GB card)
-are shrunk by block maximum until they fit and the tile says so. Output goes to
-`images/quality-levels.png`.
+This puts several volumes next to each other in one picture, all seen from the same
+angle. Volumes over 1.4 GB are shrunk first so that they fit on a small graphics
+card. If yours has more memory, raise `--vram-limit`.
 
-#### Another option: napari
+#### If you want more: napari
 
-If you would rather have a general-purpose volume viewer with a UI --
-contrast, gamma, MIP, slice planes, colormaps, all as controls -- [napari](
-https://napari.org) opens these files fine. Give it its own environment; it
-pulls in around a hundred packages against this project's twenty-odd, and it
-has deprecated the PyQt5 backend this project pins:
+[napari](https://napari.org) is a full-blown volume viewer with sliders for
+everything. It won't look like the video, but it's great for exploring the data.
+Install it in an environment of its own, it brings around a hundred packages along:
 
 ```bash
 python -m venv napari-venv
@@ -262,83 +238,74 @@ pip install "napari[all]"
 python -c "import napari, numpy as np; v = np.load('data/fractal_mandelbrot_data500_iter1500_ovs8.npz')['data']; napari.view_image(v, rendering='mip', colormap='turbo', gamma=0.35); napari.run()"
 ```
 
-Verified with napari 0.8.0 on Python 3.12. It is a heavier install than
-`tools/view_volume.py` and does not apply the project's translucent shader, so
-it will not look like the video -- but for poking at the data it is better.
+The example needs the `500x8` volume, so generate that first. It was tried with
+napari 0.8.0 on Python 3.12.
 
-#### Why the shipped volume looks coarser than the GIF
+### How good can it look, and what does it cost?
 
-`data/fractal_mandelbrot_data100_iter1500_ovs1.npz` is a preview: `D = 100` and
-no oversampling. The video used `D = 1000` with 16x oversampling -- a thousand
-times the voxels and 256 times the sampling density. That is the whole
-difference; nothing is broken.
+The preview in this repository is tiny: 100 voxels per side and no oversampling. The
+video used 1000 voxels per side and 16x oversampling. This is what lies in between:
 
 ![Quality levels](images/quality-levels.png)
 
-Seven volumes, one camera, generated with `tools/generate_volume.py` and
-rendered with `tools/render_levels.py`. The bifurcation plane and the satellite
-bulbs only resolve from about D=500 on.
+From about `D = 500` on you can make out the bifurcation plot and the small bulbs
+properly.
 
-Kernel time measured on an i9-7920X (12 cores / 24 threads), `I = 1500`:
+You don't need a supercomputer for the full quality. On an i9-7920X with 12 cores it
+took a quarter of an hour:
 
 | D | O=1 | O=2 | O=4 | O=8 | O=16 |
 |---|---|---|---|---|---|
-| 500  | 1.1 s | 4.5 s | 15 s | 63 s | -- |
-| 1000 | 4.5 s | 16 s  | --   | 4.0 min | **15.4 min** |
+| 500  | 1.1 s | 4.5 s | 15 s | 63 s | |
+| 1000 | 4.5 s | 16 s  |      | 4.0 min | 15.4 min |
 
-Least-squares over those runs gives `t = 0.059 * (D/100)^1.86 * O^1.92` seconds,
-which predicts every measured point within 12%. So full video quality is about
-a quarter of an hour on a desktop -- not the hours the script's own ETA comment
-predicts. That comment is simply wrong about what the kernel costs.
+(The script itself announces hours for that. Don't believe it.)
 
-Compressed, even the largest volume is small, because it is 99% empty:
+As a rule of thumb, twice the size or twice the oversampling takes about four times
+as long. Only the processor counts here, a fast graphics card doesn't help.
 
-| D | O | time | `.npz` (compressed) | float32 in memory |
+What you will run out of first is memory:
+
+| D | O | memory while computing | file with `--compress` | graphics memory for viewing |
 |---|---|---|---|---|
-| 100  | 1  | --      | 8.0 MB *(shipped, uncompressed)* | 4 MB |
-| 250  | 4  | 4 s     | 1.3 MB  | 60 MB |
-| 500  | 4  | 15 s    | 5.9 MB  | 0.47 GB |
-| 500  | 8  | 63 s    | 7.7 MB  | 0.47 GB |
-| 750  | 8  | 2.3 min | 18.9 MB | 1.57 GB |
-| 1000 | 8  | 4.0 min | 36.4 MB | 3.73 GB |
-| 1000 | 16 | 15.4 min| 46.7 MB | 3.73 GB |
+| 250  | 4  | 0.2 GB | 0.9 MB | 0.06 GB |
+| 500  | 4  | 1.4 GB | 4.2 MB | 0.5 GB |
+| 500  | 8  | 1.4 GB | 5.5 MB | 0.5 GB |
+| 750  | 8  | 4.7 GB | 14 MB | 1.6 GB |
+| 1000 | 8  | 11.2 GB | 27 MB | 3.7 GB |
+| 1000 | 16 | 11.2 GB | 34 MB | 3.7 GB |
 
-`--compress` is worth it at every size: the D=1000, O=16 volume is 4 GB in
-memory and 46.7 MB on disk, a factor of 86.
+If a volume is too big for your graphics card, `--downsample 2` in the viewer cuts
+the memory to an eighth.
 
-Two things to know before scaling up:
+### Two bugs in the original volume code
 
-- **The generator is CPU-only.** `make_triplebrot` is a `@njit(parallel=True)`
-  function, so core count is what matters. A fast GPU does nothing for it. The
-  GPU only matters for *viewing*, where it caps how large a volume you can
-  display.
-- **Memory, not time, is the real ceiling.** The kernel always builds float64,
-  so peak RAM is `D**3 * 8` bytes regardless of how you store it: 0.93 GB at
-  D=500, 7.5 GB at D=1000, 60 GB at D=2000. Stored as float32 (the default, and
-  all a GPU can use anyway) the file is half that.
+Both are fixed here.
 
-For viewing, the volume becomes a 3D texture and has to fit in VRAM as float32:
+**The wrong slice was brightened.** Once the volume is filled, the code goes over
+the middle slice a second time, to make the logistic map stand out. With
+oversampling it hit the wrong one: at 4x, for example, a slice at a quarter of the
+height. It was easy to miss, because the scripts brighten the middle once more when
+they draw it.
 
-| D | VRAM | fits in 2 GB | fits in 8 GB | fits in 16 GB |
-|---|---|---|---|---|
-| 500  | 0.47 GB | yes | yes | yes |
-| 800  | 1.91 GB | no  | yes | yes |
-| 1000 | 3.7 GB  | no  | yes | yes |
-| 1400 | 10.2 GB | no  | no  | yes |
+**Some points counted twice, others not at all.** Every computed point is spread
+over the voxels around it. Points exactly halfway between two voxels were either
+lost or counted double, and that left a woven pattern on the smooth surfaces. Now
+each point counts exactly once.
 
-`--downsample N` shrinks a volume by an NxNxN block maximum before upload, so
-an oversized volume is still viewable on a small card. Block maximum rather
-than striding: the volume is ~97% zeros and plain subsampling would drop most
-of the structure.
+You will still find fine rings on those surfaces. That is the voxel grid showing
+through, and they get finer as `D` grows.
 
-#### A caveat on reproducibility
+The preview in `data/` is still the original file, so it has the second bug. That is
+on purpose: without oversampling, the rings would stand out even more in a corrected
+version. If you generated volumes of your own before 2026-12-26, make them again
+with `--force`.
 
-`make_triplebrot` accumulates with `result[i,j,k] += ...` inside a `prange`
-loop, with no atomics. That is a data race: two runs with identical inputs
-differ in a handful of voxels (measured at D=150: 6 voxels out of 67,552
-filled, largest difference 6e-6). It is far too small to see, but it does mean the
-output is not bit-reproducible unless you pin generation to a single thread
-with `--threads 1`.
+One more thing in case you compare files: two runs with the same settings can differ
+in a few voxels, because several processor cores sometimes write to the same spot at
+once. You won't see it: in a test it was 28 of about 60,000 filled voxels, each off by
+less than a thousandth of the brightest one. If you need identical files, use
+`--threads 1`.
 
 ----
 
@@ -347,6 +314,7 @@ with `--threads 1`.
 ![Logistic Map Zoom GIF](images/logistic-zoom.gif)
 
 - Note: The final version of the visualization used a custom version of Vispy, modified to improve the appearance of axes. I have not released this and don't plan to.
-- Set `record_project = True` near the top of the script to render frames into
-  `frames/` and stitch them with `ffmpeg` instead of playing back live. As
-  above, the movie lands in `frames/` and the frames survive a failed `ffmpeg`.
+
+To record a movie, set `record_project = True` near the top of the script. As with
+the 3D view, you need `ffmpeg`, and the movie ends up in `frames/`. In the original,
+your frames were deleted even when `ffmpeg` had failed. Now they stay.
