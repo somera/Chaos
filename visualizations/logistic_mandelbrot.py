@@ -163,15 +163,21 @@ def make_mandelbrot(width, height, max_iterations):
 def antialias(x,y,z,n,m,o):
     """
         Core of spatial antialiasing
+
+        Over all n, m, o in -1..1 the weights of one point add up to 1.
     """
 
-    i_nmo0 = int(round(x + n))
-    i_nmo1 = int(round(y + m))
-    i_nmo2 = int(round(z + o))
+    # floor, not round: round() goes to the even neighbour at .5, so points
+    # halfway between two voxels were dropped or counted twice -> stripes
+    i_nmo0 = int(np.floor(x)) + n
+    i_nmo1 = int(np.floor(y)) + m
+    i_nmo2 = int(np.floor(z)) + o
 
-    ic0 = 1 - abs(x - (i_nmo0 + 0.5))
-    ic1 = 1 - abs(y - (i_nmo1 + 0.5))
-    ic2 = 1 - abs(z - (i_nmo2 + 0.5))
+    # voxels out of reach are 0, not negative: the product of two negative
+    # ones would count as a positive weight
+    ic0 = max(0.0, 1 - abs(x - (i_nmo0 + 0.5)))
+    ic1 = max(0.0, 1 - abs(y - (i_nmo1 + 0.5)))
+    ic2 = max(0.0, 1 - abs(z - (i_nmo2 + 0.5)))
 
     return (ic0 * ic1 * ic2), i_nmo0, i_nmo1, i_nmo2
 
@@ -264,8 +270,16 @@ def make_triplebrot(mask, width, height, depth, max_iterations,
     # here we reiterate exactly what we just did, but only along the x-z plane
     # this enhances the logistic map which would otherwise be too faint
 
-    for iy in prange(result.shape[1]//2 - 1, result.shape[1]//2 +1):
-        for ix in prange(width*oversample):
+    # iy counts oversampled rows here too, so it has to be scaled up: without
+    # that, pix2point() maps it to 1/oversample of the height and the
+    # enhancement misses the x-z plane.
+    # Not a prange: all these rows end up in the same few voxels, and threads
+    # would overwrite each other's increments.
+
+    mid = result.shape[1]//2
+
+    for iy in range((mid - 1)*oversample, (mid + 1)*oversample):
+        for ix in range(width*oversample):
 
             if mask[ix//oversample, iy//oversample] != 0:
                 continue
@@ -298,9 +312,17 @@ def make_triplebrot(mask, width, height, depth, max_iterations,
                 y = result.shape[1]/2.0 * (ci+1.0) # [-1, 1] > [0, height]
                 z = result.shape[2]/4.0 * (zr+2.0) #  [-2, 2] > [0, depth]
 
-                d, i_nmo0, i_nmo1, i_nmo2 = antialias(x,y,z,0,0,0)
+                # no blending here, the nearest voxel gets all of it
+                i_nmo0 = int(round(x))
+                i_nmo1 = int(round(y))
+                i_nmo2 = int(round(z))
 
-                result[i_nmo0, i_nmo1, i_nmo2] += 1e-6
+                # c = -2 sits at z = 2, one past the end of the volume
+                if (1 <= i_nmo0 < result.shape[0] and
+                    1 <= i_nmo1 < result.shape[1] and
+                    1 <= i_nmo2 < result.shape[2]):
+
+                    result[i_nmo0, i_nmo1, i_nmo2] += 1e-6
 
     return result
 
